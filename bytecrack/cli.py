@@ -4,11 +4,12 @@ cli.py — a "linha de comando" do ByteCrack.
 Aqui montamos os comandos que o usuário digita no terminal. Usamos o módulo
 argparse (que já vem com o Python) para ler os argumentos.
 
-Comandos disponíveis na Etapa 1:
+Comandos disponíveis:
 
     crack     -> quebra um hash usando uma wordlist (o ataque de dicionário)
     hash      -> calcula o hash de um texto (útil para gerar alvos de teste)
     identify  -> adivinha o algoritmo de um hash pelo seu comprimento
+    gui       -> abre a interface gráfica (janela) do ByteCrack
 """
 
 import argparse
@@ -17,6 +18,7 @@ import time
 
 from .hashing import (
     ALGORITMOS_SUPORTADOS,
+    algoritmos_candidatos,
     calcular_hash,
     identificar_por_comprimento,
 )
@@ -28,26 +30,13 @@ def comando_crack(args):
     """Executa o ataque de dicionário."""
     # Detecção automática de algoritmo (Etapa 2):
     # Se o usuário NÃO passou --algo, descobrimos os candidatos pelo
-    # comprimento do hash e testamos todos eles de uma vez.
-    if args.algo:
-        algoritmos = [args.algo]
-        auto = False
-    else:
-        algoritmos = identificar_por_comprimento(args.hash)
-        auto = True
-        if not algoritmos:
-            print(
-                f"[!] Não deu pra detectar o algoritmo automaticamente: "
-                f"nenhum algoritmo conhecido gera hashes com "
-                f"{len(args.hash.strip())} caracteres.",
-                file=sys.stderr,
-            )
-            print(
-                "[!] Informe o algoritmo manualmente com --algo "
-                f"(opções: {', '.join(sorted(ALGORITMOS_SUPORTADOS))}).",
-                file=sys.stderr,
-            )
-            return 1
+    # comprimento do hash e testamos todos eles de uma vez. A mesma regra vale
+    # para a interface gráfica (ver hashing.algoritmos_candidatos).
+    try:
+        algoritmos, auto = algoritmos_candidatos(args.hash, args.algo)
+    except ValueError as erro:
+        print(f"[!] {erro}", file=sys.stderr)
+        return 1
 
     print(f"[*] Alvo:      {args.hash}")
     if auto:
@@ -112,6 +101,29 @@ def comando_hash(args):
     """Calcula o hash de um texto. Serve para criar alvos de teste."""
     resultado = calcular_hash(args.texto, args.algo, args.salt, args.salt_mode)
     print(resultado)
+    return 0
+
+
+def comando_gui(args):
+    """Abre a interface gráfica (GUI) do ByteCrack."""
+    # Importamos aqui dentro (e não no topo do arquivo) de propósito: assim,
+    # se o tkinter não estiver disponível, apenas o comando `gui` falha — os
+    # comandos de linha de comando (crack, hash, identify) continuam funcionando.
+    try:
+        from .gui import iniciar_gui
+    except ImportError:
+        print(
+            "[!] Não foi possível carregar a interface gráfica: o módulo "
+            "'tkinter' não está disponível nesta instalação do Python.",
+            file=sys.stderr,
+        )
+        print(
+            "[!] No Windows e no macOS ele já vem junto; em algumas "
+            "distribuições Linux instale o pacote do sistema 'python3-tk'.",
+            file=sys.stderr,
+        )
+        return 1
+    iniciar_gui()
     return 0
 
 
@@ -183,6 +195,12 @@ def construir_parser():
     )
     p_id.add_argument("hash", help="O hash a ser identificado.")
     p_id.set_defaults(funcao=comando_identify)
+
+    # --- comando gui ---
+    p_gui = subcomandos.add_parser(
+        "gui", help="Abre a interface gráfica (janela) do ByteCrack."
+    )
+    p_gui.set_defaults(funcao=comando_gui)
 
     return parser
 

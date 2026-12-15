@@ -182,6 +182,23 @@ python -m bytecrack identify e10adc3949ba59abbe56e057f20f883e
 # -> Candidatos: md5
 ```
 
+### Abrir a interface gráfica (GUI)
+
+Prefere clicar a digitar? O ByteCrack tem uma janela com os mesmos recursos:
+
+```bash
+python -m bytecrack gui
+```
+
+A janela tem três abas — **Quebrar**, **Gerar hash** e **Identificar** — com
+barra de progresso e detecção automática de algoritmo. O ataque roda numa
+thread separada, então a janela **não congela** enquanto trabalha.
+
+> A GUI usa o `tkinter`, que faz parte da biblioteca padrão do Python. No
+> Windows e no macOS ele já vem junto. Em algumas distribuições Linux é preciso
+> instalar o pacote do sistema `python3-tk` (ex.: `sudo apt install python3-tk`).
+> A linha de comando continua funcionando mesmo sem o tkinter.
+
 ### Algoritmos suportados
 
 `md5`, `sha1`, `sha256`, `sha512`.
@@ -197,6 +214,7 @@ bytecrack/
 │   ├── cli.py              # os comandos do terminal (crack, hash, identify)
 │   ├── hashing.py          # calcular e identificar hashes (+ salt)
 │   ├── dictionary.py       # o ataque de dicionário em si
+│   ├── gui.py              # a interface gráfica (janela tkinter)
 │   └── progress.py         # a barra de progresso (feita na mão, sem libs)
 ├── wordlists/
 │   └── senhas-comuns.txt   # lista de exemplo com senhas fracas conhecidas
@@ -211,7 +229,8 @@ bytecrack/
 ```
 
 **Sugestão de leitura do código** (nesta ordem): `hashing.py` → `dictionary.py`
-→ `progress.py` → `cli.py`. Todos os arquivos são bem comentados em português.
+→ `progress.py` → `cli.py` → `gui.py`. Todos os arquivos são bem comentados em
+português.
 
 ---
 
@@ -224,14 +243,18 @@ python -m unittest discover -s tests -v
 Os testes garantem que, ao mexer no código nas próximas etapas, nada que já
 funcionava quebrou sem você perceber.
 
+Os testes da GUI são **pulados automaticamente** quando não há `tkinter` ou
+tela gráfica disponível (num servidor, por exemplo). Para rodá-los num Linux
+sem tela, use um display virtual: `xvfb-run -a python -m unittest tests.test_gui`.
+
 ---
 
 ## 🗺️ Para onde o projeto vai
 
-Este repositório já concluiu a **Etapa 1** (ataque de dicionário) e a
-**Etapa 2** (detecção automática de algoritmo). As próximas etapas (brute-force,
-regras de transformação, performance com múltiplos núcleos, etc.) estão
-descritas no **[ROADMAP.md](ROADMAP.md)**.
+Este repositório já concluiu a **Etapa 1** (ataque de dicionário), a
+**Etapa 2** (detecção automática de algoritmo) e ganhou uma **interface gráfica
+(GUI)**. As próximas etapas (brute-force, regras de transformação, performance
+com múltiplos núcleos, etc.) estão descritas no **[ROADMAP.md](ROADMAP.md)**.
 
 ---
 

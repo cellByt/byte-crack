@@ -14,7 +14,11 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 
-from bytecrack.hashing import calcular_hash, identificar_por_comprimento
+from bytecrack.hashing import (
+    algoritmos_candidatos,
+    calcular_hash,
+    identificar_por_comprimento,
+)
 from bytecrack.dictionary import (
     ataque_de_dicionario,
     ataque_de_dicionario_multi,
@@ -85,6 +89,25 @@ class TestAtaqueDeDicionario(unittest.TestCase):
         )
         self.assertTrue(resultado["encontrada"])
         self.assertEqual(resultado["senha"], "admin")
+
+
+class TestAlgoritmosCandidatos(unittest.TestCase):
+    """Regra compartilhada entre a CLI e a GUI para escolher os algoritmos."""
+
+    def test_algoritmo_escolhido_usa_so_ele(self):
+        algoritmos, auto = algoritmos_candidatos("qualquer-coisa", "sha256")
+        self.assertEqual(algoritmos, ["sha256"])
+        self.assertFalse(auto)
+
+    def test_sem_escolha_detecta_pelo_comprimento(self):
+        md5 = calcular_hash("teste", "md5")  # 32 caracteres
+        algoritmos, auto = algoritmos_candidatos(md5)
+        self.assertEqual(algoritmos, ["md5"])
+        self.assertTrue(auto)
+
+    def test_comprimento_desconhecido_levanta_erro(self):
+        with self.assertRaises(ValueError):
+            algoritmos_candidatos("abc")
 
 
 class TestAtaqueDeDicionarioMulti(unittest.TestCase):

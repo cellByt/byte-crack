@@ -93,6 +93,27 @@ que hashes "lentos de propósito" (bcrypt/argon2) existem.
 
 ---
 
+## ✅ Interface gráfica (GUI) — feito
+
+Além da linha de comando, o ByteCrack agora tem uma **janela** (GUI) feita com
+`tkinter` (biblioteca padrão do Python — nada para instalar no Windows/macOS;
+no Linux pode precisar do pacote `python3-tk`).
+
+- [x] Janela com três abas espelhando a CLI: **Quebrar**, **Gerar hash** e
+      **Identificar**
+- [x] Barra de progresso e ataque rodando em thread separada (a janela não
+      congela)
+- [x] Detecção automática de algoritmo também na GUI
+- [x] A **CLI continua funcionando** igual: a GUI é só outra porta de entrada
+      para o mesmo motor
+
+Como abrir: `python -m bytecrack gui`.
+
+**Conceito:** separar o "motor" (lógica) da "interface" (CLI ou GUI), e por que
+uma tarefa demorada precisa rodar fora da thread da interface.
+
+---
+
 ## 💡 Etapa 7 — O extra "próprio" (escolher 1)
 
 Ideias para dar uma cara pessoal ao projeto e fechar o portfólio:
