@@ -194,6 +194,16 @@ A janela tem três abas — **Quebrar**, **Gerar hash** e **Identificar** — co
 barra de progresso e detecção automática de algoritmo. O ataque roda numa
 thread separada, então a janela **não congela** enquanto trabalha.
 
+**Aba Quebrar** (ataque de dicionário com detecção automática de algoritmo):
+
+![Aba Quebrar da GUI do ByteCrack](docs/img/gui-quebrar.png)
+
+**Aba Gerar hash** e **aba Identificar:**
+
+![Aba Gerar hash da GUI do ByteCrack](docs/img/gui-gerar-hash.png)
+
+![Aba Identificar da GUI do ByteCrack](docs/img/gui-identificar.png)
+
 > A GUI usa o `tkinter`, que faz parte da biblioteca padrão do Python. No
 > Windows e no macOS ele já vem junto. Em algumas distribuições Linux é preciso
 > instalar o pacote do sistema `python3-tk` (ex.: `sudo apt install python3-tk`).
