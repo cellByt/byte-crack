@@ -20,14 +20,44 @@ from .hashing import (
     calcular_hash,
     identificar_por_comprimento,
 )
-from .dictionary import ataque_de_dicionario, contar_linhas
+from .dictionary import ataque_de_dicionario_multi, contar_linhas
 from .progress import BarraDeProgresso
 
 
 def comando_crack(args):
     """Executa o ataque de dicionário."""
+    # Detecção automática de algoritmo (Etapa 2):
+    # Se o usuário NÃO passou --algo, descobrimos os candidatos pelo
+    # comprimento do hash e testamos todos eles de uma vez.
+    if args.algo:
+        algoritmos = [args.algo]
+        auto = False
+    else:
+        algoritmos = identificar_por_comprimento(args.hash)
+        auto = True
+        if not algoritmos:
+            print(
+                f"[!] Não deu pra detectar o algoritmo automaticamente: "
+                f"nenhum algoritmo conhecido gera hashes com "
+                f"{len(args.hash.strip())} caracteres.",
+                file=sys.stderr,
+            )
+            print(
+                "[!] Informe o algoritmo manualmente com --algo "
+                f"(opções: {', '.join(sorted(ALGORITMOS_SUPORTADOS))}).",
+                file=sys.stderr,
+            )
+            return 1
+
     print(f"[*] Alvo:      {args.hash}")
-    print(f"[*] Algoritmo: {args.algo}")
+    if auto:
+        print(
+            f"[*] Algoritmo: detecção automática pelo comprimento "
+            f"({len(args.hash.strip())} caracteres)"
+        )
+        print(f"[*] Candidatos: {', '.join(algoritmos)}")
+    else:
+        print(f"[*] Algoritmo: {args.algo}")
     print(f"[*] Wordlist:  {args.wordlist}")
     if args.salt:
         print(f"[*] Salt:      '{args.salt}' (modo: {args.salt_mode})")
@@ -47,10 +77,10 @@ def comando_crack(args):
     barra = BarraDeProgresso(total=total)
 
     inicio = time.time()
-    resultado = ataque_de_dicionario(
+    resultado = ataque_de_dicionario_multi(
         hash_alvo=args.hash,
         caminho_wordlist=args.wordlist,
-        algoritmo=args.algo,
+        algoritmos=algoritmos,
         salt=args.salt,
         modo_salt=args.salt_mode,
         ao_progredir=barra.atualizar,
@@ -62,6 +92,10 @@ def comando_crack(args):
     print()
     if resultado["encontrada"]:
         print(f"[+] SENHA ENCONTRADA: {resultado['senha']}")
+        # Em modo automático, avisa qual algoritmo acertou — é a lição da etapa:
+        # o comprimento do hash entregou o algoritmo.
+        if auto:
+            print(f"[+] Algoritmo detectado: {resultado['algoritmo']}")
     else:
         print("[-] Senha não encontrada nesta wordlist.")
     print(
@@ -112,7 +146,13 @@ def construir_parser():
         "-w", "--wordlist", required=True, help="Caminho da wordlist."
     )
     p_crack.add_argument(
-        "-a", "--algo", required=True, choices=algos, help="Algoritmo do hash."
+        "-a",
+        "--algo",
+        choices=algos,
+        help=(
+            "Algoritmo do hash. Se omitido, o ByteCrack detecta "
+            "automaticamente pelo comprimento do hash."
+        ),
     )
     p_crack.add_argument("--salt", default="", help="Salt, se houver.")
     p_crack.add_argument(

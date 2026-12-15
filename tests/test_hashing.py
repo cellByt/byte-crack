@@ -8,12 +8,18 @@ Testes servem para garantir que, quando você mudar o código no futuro
 (nas próximas etapas), nada que já funcionava quebrou sem você perceber.
 """
 
+import io
 import os
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 
 from bytecrack.hashing import calcular_hash, identificar_por_comprimento
-from bytecrack.dictionary import ataque_de_dicionario
+from bytecrack.dictionary import (
+    ataque_de_dicionario,
+    ataque_de_dicionario_multi,
+)
+from bytecrack.cli import main
 
 
 class TestHashing(unittest.TestCase):
@@ -79,6 +85,110 @@ class TestAtaqueDeDicionario(unittest.TestCase):
         )
         self.assertTrue(resultado["encontrada"])
         self.assertEqual(resultado["senha"], "admin")
+
+
+class TestAtaqueDeDicionarioMulti(unittest.TestCase):
+    """Testa o motor da detecção automática (Etapa 2)."""
+
+    def setUp(self):
+        self.arquivo = tempfile.NamedTemporaryFile(
+            mode="w", suffix=".txt", delete=False, encoding="utf-8"
+        )
+        self.arquivo.write("admin\n123456\nsenha123\n")
+        self.arquivo.close()
+
+    def tearDown(self):
+        os.unlink(self.arquivo.name)
+
+    def test_encontra_e_informa_o_algoritmo(self):
+        alvo = calcular_hash("senha123", "sha256")
+        resultado = ataque_de_dicionario_multi(
+            alvo, self.arquivo.name, ["sha256"]
+        )
+        self.assertTrue(resultado["encontrada"])
+        self.assertEqual(resultado["senha"], "senha123")
+        self.assertEqual(resultado["algoritmo"], "sha256")
+
+    def test_descobre_o_algoritmo_certo_entre_candidatos(self):
+        # Mesmo passando vários candidatos, deve apontar o que realmente bate.
+        alvo = calcular_hash("admin", "sha512")
+        resultado = ataque_de_dicionario_multi(
+            alvo, self.arquivo.name, ["sha512", "sha256", "md5"]
+        )
+        self.assertTrue(resultado["encontrada"])
+        self.assertEqual(resultado["senha"], "admin")
+        self.assertEqual(resultado["algoritmo"], "sha512")
+
+    def test_nao_encontra_senha_forte(self):
+        alvo = calcular_hash("S3nh@-Mu1t0-F0rt3!", "md5")
+        resultado = ataque_de_dicionario_multi(
+            alvo, self.arquivo.name, ["md5"]
+        )
+        self.assertFalse(resultado["encontrada"])
+        self.assertIsNone(resultado["algoritmo"])
+
+    def test_funciona_com_salt(self):
+        alvo = calcular_hash("admin", "md5", salt="abc")
+        resultado = ataque_de_dicionario_multi(
+            alvo, self.arquivo.name, ["md5"], salt="abc"
+        )
+        self.assertTrue(resultado["encontrada"])
+        self.assertEqual(resultado["algoritmo"], "md5")
+
+
+class TestCrackDeteccaoAutomatica(unittest.TestCase):
+    """Testa o comando `crack` sem --algo (detecção automática pela CLI)."""
+
+    def setUp(self):
+        self.arquivo = tempfile.NamedTemporaryFile(
+            mode="w", suffix=".txt", delete=False, encoding="utf-8"
+        )
+        self.arquivo.write("admin\n123456\nsenha123\n")
+        self.arquivo.close()
+
+    def tearDown(self):
+        os.unlink(self.arquivo.name)
+
+    def _rodar_crack(self, argv):
+        """Roda main() capturando o stdout, devolve (codigo, saida)."""
+        buffer = io.StringIO()
+        with redirect_stdout(buffer):
+            codigo = main(argv)
+        return codigo, buffer.getvalue()
+
+    def test_detecta_md5_sem_algo(self):
+        alvo = calcular_hash("123456", "md5")  # 32 caracteres -> md5
+        codigo, saida = self._rodar_crack(
+            ["crack", alvo, "-w", self.arquivo.name]
+        )
+        self.assertEqual(codigo, 0)
+        self.assertIn("SENHA ENCONTRADA: 123456", saida)
+        self.assertIn("Algoritmo detectado: md5", saida)
+
+    def test_detecta_sha256_sem_algo(self):
+        alvo = calcular_hash("senha123", "sha256")  # 64 caracteres -> sha256
+        codigo, saida = self._rodar_crack(
+            ["crack", alvo, "-w", self.arquivo.name]
+        )
+        self.assertEqual(codigo, 0)
+        self.assertIn("Algoritmo detectado: sha256", saida)
+
+    def test_algo_explicito_continua_funcionando(self):
+        alvo = calcular_hash("admin", "md5")
+        codigo, saida = self._rodar_crack(
+            ["crack", alvo, "-w", self.arquivo.name, "--algo", "md5"]
+        )
+        self.assertEqual(codigo, 0)
+        self.assertIn("SENHA ENCONTRADA: admin", saida)
+        # Com --algo explícito não mostramos a linha de detecção.
+        self.assertNotIn("Algoritmo detectado:", saida)
+
+    def test_comprimento_desconhecido_pede_algo(self):
+        # Um hash com comprimento que não casa com nenhum algoritmo conhecido.
+        codigo, saida = self._rodar_crack(
+            ["crack", "abc123", "-w", self.arquivo.name]
+        )
+        self.assertEqual(codigo, 1)
 
 
 if __name__ == "__main__":

@@ -97,8 +97,41 @@ salt existir.
 
 ---
 
+## Passo 6 — Deixe o ByteCrack adivinhar o algoritmo sozinho
+
+Até agora você sempre disse qual era o algoritmo (`--algo sha256`). Mas um
+atacante real recebe só o hash — sem bula. A boa notícia (pra ele) é que o
+**comprimento do hash entrega o algoritmo**: MD5 tem 32 caracteres, SHA-1 tem
+40, SHA-256 tem 64 e SHA-512 tem 128.
+
+Experimente **omitir** o `--algo`:
+
+```bash
+# cria o alvo (um MD5 de 32 caracteres)
+python -m bytecrack hash "iloveyou" --algo md5
+
+# quebra SEM dizer o algoritmo
+python -m bytecrack crack <hash-gerado-acima> \
+    --wordlist wordlists/senhas-comuns.txt
+```
+
+Resultado:
+
+```
+[*] Algoritmo: detecção automática pelo comprimento (32 caracteres)
+[*] Candidatos: md5
+...
+[+] SENHA ENCONTRADA: iloveyou
+[+] Algoritmo detectado: md5
+```
+
+O ByteCrack olhou o comprimento, deduziu que só podia ser MD5 e testou sozinho.
+É exatamente o primeiro passo que o Hashcat faz.
+
+---
+
 ## Próximo desafio
 
-Abra o [ROADMAP.md](../ROADMAP.md) e escolha a **Etapa 2** para implementar.
-Dica: comece fazendo o comando `crack` adivinhar o algoritmo sozinho quando o
-`--algo` não for informado. 😉
+Abra o [ROADMAP.md](../ROADMAP.md) e escolha a **Etapa 3** para implementar.
+Dica: quando a senha **não** está em nenhuma wordlist, a única saída é o
+**brute-force** — gerar todas as combinações possíveis de caracteres. 😉

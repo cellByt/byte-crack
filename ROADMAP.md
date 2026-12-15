@@ -26,13 +26,13 @@ fraca cai, o que é salt.
 
 ---
 
-## 🔜 Etapa 2 — Detecção automática de algoritmo
+## ✅ Etapa 2 — Detecção automática de algoritmo (feito)
 
-Hoje o `identify` só olha o comprimento. Dá pra ir além.
+Hoje o `identify` só olha o comprimento. Agora o `crack` também usa isso.
 
-- [ ] No comando `crack`, se o usuário **não** passar `--algo`, tentar todos os
+- [x] No comando `crack`, se o usuário **não** passar `--algo`, tentar todos os
       algoritmos candidatos automaticamente
-- [ ] Mensagens explicando qual algoritmo acertou
+- [x] Mensagens explicando qual algoritmo acertou
 
 **Conceito:** por que o comprimento do hash entrega o algoritmo.
 

@@ -86,3 +86,67 @@ def ataque_de_dicionario(
         "senha": None,
         "tentativas": tentativas,
     }
+
+
+def ataque_de_dicionario_multi(
+    hash_alvo,
+    caminho_wordlist,
+    algoritmos,
+    salt="",
+    modo_salt="sufixo",
+    ao_progredir=None,
+):
+    """
+    Igual ao ataque_de_dicionario, mas testa VÁRIOS algoritmos de uma vez.
+
+    Para que serve?
+        É o motor da detecção automática (Etapa 2). Quando o usuário NÃO diz
+        qual é o algoritmo, o ByteCrack descobre os candidatos pelo comprimento
+        do hash (ex.: 32 caracteres -> md5) e passa a lista para cá.
+
+    Como funciona?
+        Lemos a wordlist UMA única vez. Para cada senha candidata, calculamos o
+        hash dela em CADA algoritmo da lista e comparamos com o alvo. Assim não
+        precisamos reler o arquivo uma vez por algoritmo — o que importa quando
+        a wordlist tem milhões de linhas.
+
+    Parâmetros:
+        algoritmos : lista de algoritmos a testar (ex.: ["md5"] ou
+                     ["sha256", "sha512"]). Os demais parâmetros são iguais aos
+                     de ataque_de_dicionario().
+
+    Devolve um dicionário parecido, mas com o algoritmo que acertou:
+        {"encontrada": True,  "senha": "123456", "algoritmo": "md5", "tentativas": 42}
+        {"encontrada": False, "senha": None,     "algoritmo": None,  "tentativas": 1000}
+    """
+    hash_alvo = hash_alvo.strip().lower()
+
+    tentativas = 0
+
+    with open(caminho_wordlist, "r", encoding="utf-8", errors="ignore") as arquivo:
+        for linha in arquivo:
+            senha = linha.rstrip("\n").rstrip("\r")
+            tentativas += 1
+
+            # Testa a mesma senha em todos os algoritmos candidatos.
+            for algoritmo in algoritmos:
+                hash_candidato = calcular_hash(senha, algoritmo, salt, modo_salt)
+                if hash_candidato == hash_alvo:
+                    if ao_progredir is not None:
+                        ao_progredir(tentativas)
+                    return {
+                        "encontrada": True,
+                        "senha": senha,
+                        "algoritmo": algoritmo,
+                        "tentativas": tentativas,
+                    }
+
+            if ao_progredir is not None:
+                ao_progredir(tentativas)
+
+    return {
+        "encontrada": False,
+        "senha": None,
+        "algoritmo": None,
+        "tentativas": tentativas,
+    }
