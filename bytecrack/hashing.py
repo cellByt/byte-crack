@@ -102,3 +102,36 @@ def identificar_por_comprimento(hash_alvo):
     """
     comprimento = len(hash_alvo.strip())
     return COMPRIMENTO_POR_ALGORITMO.get(comprimento, [])
+
+
+def algoritmos_candidatos(hash_alvo, algoritmo_escolhido=None):
+    """
+    Decide QUAIS algoritmos devem ser testados ao quebrar um hash.
+
+    Centraliza a regra usada tanto pela linha de comando quanto pela interface
+    gráfica, para as duas se comportarem exatamente igual:
+
+      - Se o usuário escolheu um algoritmo, usamos só ele.
+      - Se não escolheu, entramos no modo de DETECÇÃO AUTOMÁTICA: deduzimos os
+        candidatos pelo comprimento do hash (32 -> md5, 64 -> sha256, etc.).
+
+    Devolve uma tupla (lista_de_algoritmos, auto_detectado):
+        (["md5"], True)       -> detectado sozinho
+        (["sha256"], False)   -> escolhido pelo usuário
+
+    Levanta ValueError (com uma mensagem amigável) quando o usuário não escolheu
+    um algoritmo e o comprimento do hash não casa com nenhum conhecido.
+    """
+    if algoritmo_escolhido:
+        return [algoritmo_escolhido], False
+
+    candidatos = identificar_por_comprimento(hash_alvo)
+    if not candidatos:
+        comprimento = len(hash_alvo.strip())
+        raise ValueError(
+            f"Não deu pra detectar o algoritmo automaticamente: nenhum "
+            f"algoritmo conhecido gera hashes com {comprimento} caracteres. "
+            f"Escolha o algoritmo manualmente "
+            f"(opções: {', '.join(sorted(ALGORITMOS_SUPORTADOS))})."
+        )
+    return candidatos, True
