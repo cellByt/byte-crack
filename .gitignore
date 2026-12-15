@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Arquivos de editor / sistema
+.vscode/
+.idea/
+.DS_Store
+
+# Wordlists grandes que você baixar (não versionar arquivos enormes)
+wordlists/*.txt
+!wordlists/senhas-comuns.txt
