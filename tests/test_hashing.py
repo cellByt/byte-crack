@@ -22,6 +22,7 @@ from bytecrack.hashing import (
 from bytecrack.dictionary import (
     ataque_de_dicionario,
     ataque_de_dicionario_multi,
+    contar_linhas,
 )
 from bytecrack.cli import main
 
@@ -89,6 +90,40 @@ class TestAtaqueDeDicionario(unittest.TestCase):
         )
         self.assertTrue(resultado["encontrada"])
         self.assertEqual(resultado["senha"], "admin")
+
+
+class TestContarLinhas(unittest.TestCase):
+    """A contagem precisa bater com o nº real de senhas lidas no ataque."""
+
+    def _wordlist(self, conteudo):
+        arquivo = tempfile.NamedTemporaryFile(
+            mode="w", suffix=".txt", delete=False, encoding="utf-8"
+        )
+        arquivo.write(conteudo)
+        arquivo.close()
+        self.addCleanup(os.unlink, arquivo.name)
+        return arquivo.name
+
+    def test_com_quebra_de_linha_final(self):
+        self.assertEqual(contar_linhas(self._wordlist("a\nb\nc\n")), 3)
+
+    def test_ultima_linha_sem_quebra(self):
+        # Antes isto contava 2 e perdia a última senha.
+        self.assertEqual(contar_linhas(self._wordlist("a\nb\nc")), 3)
+
+    def test_uma_linha_sem_quebra(self):
+        # Caso que fazia a CLI dizer "wordlist vazia" por engano.
+        self.assertEqual(contar_linhas(self._wordlist("senha123")), 1)
+
+    def test_arquivo_vazio(self):
+        self.assertEqual(contar_linhas(self._wordlist("")), 0)
+
+    def test_ataque_acha_senha_na_ultima_linha_sem_quebra(self):
+        caminho = self._wordlist("admin\n123456\nsenha123")  # sem \n no fim
+        alvo = calcular_hash("senha123", "md5")
+        resultado = ataque_de_dicionario(alvo, caminho, "md5")
+        self.assertTrue(resultado["encontrada"])
+        self.assertEqual(resultado["senha"], "senha123")
 
 
 class TestAlgoritmosCandidatos(unittest.TestCase):
