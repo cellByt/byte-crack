@@ -1,5 +1,5 @@
 """
-cli.py — a "linha de comando" do HashForge.
+cli.py — a "linha de comando" do ByteCrack.
 
 Aqui montamos os comandos que o usuário digita no terminal. Usamos o módulo
 argparse (que já vem com o Python) para ler os argumentos.
@@ -98,8 +98,8 @@ def comando_identify(args):
 def construir_parser():
     """Monta a estrutura de comandos e argumentos."""
     parser = argparse.ArgumentParser(
-        prog="hashforge",
-        description="HashForge — quebrador de hash educacional (uso autorizado).",
+        prog="bytecrack",
+        description="ByteCrack — quebrador de hash educacional (uso autorizado).",
     )
     subcomandos = parser.add_subparsers(dest="comando", required=True)
 

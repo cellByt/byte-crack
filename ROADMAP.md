@@ -1,4 +1,4 @@
-# 🗺️ Roadmap do HashForge
+# 🗺️ Roadmap do ByteCrack
 
 O projeto foi pensado para crescer **em etapas**, cada uma ensinando um
 conceito novo de cibersegurança e um pouco mais de Python. A ideia é nunca
@@ -102,13 +102,13 @@ Ideias para dar uma cara pessoal ao projeto e fechar o portfólio:
 - [ ] **Suporte a bcrypt/argon2:** mostrar na prática por que esses hashes
       "lentos" são tão mais seguros — o cracking fica absurdamente mais devagar
 - [ ] **Interface web simples** (Flask) para demonstrar em entrevista
-- [ ] **Benchmark** comparando a velocidade do HashForge com o Hashcat real
+- [ ] **Benchmark** comparando a velocidade do ByteCrack com o Hashcat real
 
 ---
 
 ## Observações
 
-- Nome **provisório**: `HashForge`. Trocar depois é fácil (nome da pasta, do
+- Nome **provisório**: `ByteCrack`. Trocar depois é fácil (nome da pasta, do
   repositório e as menções no README).
 - Cada etapa deve manter os **testes passando** e ganhar sua própria seção no
   README quando concluída.

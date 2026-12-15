@@ -12,8 +12,8 @@ import os
 import tempfile
 import unittest
 
-from hashforge.hashing import calcular_hash, identificar_por_comprimento
-from hashforge.dictionary import ataque_de_dicionario
+from bytecrack.hashing import calcular_hash, identificar_por_comprimento
+from bytecrack.dictionary import ataque_de_dicionario
 
 
 class TestHashing(unittest.TestCase):

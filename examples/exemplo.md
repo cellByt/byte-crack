@@ -10,7 +10,7 @@ ataque de dicionário funcionando do começo ao fim**. Só precisa de Python 3.8
 ## Passo 1 — Entre na pasta do projeto
 
 ```bash
-cd hashforge
+cd byte-crack
 ```
 
 ## Passo 2 — Crie o "alvo": o hash de uma senha fraca
@@ -18,7 +18,7 @@ cd hashforge
 Vamos fingir que vazou o hash da senha de alguém. Primeiro geramos esse hash:
 
 ```bash
-python -m hashforge hash "iloveyou" --algo sha256
+python -m bytecrack hash "iloveyou" --algo sha256
 ```
 
 Você vai ver algo como:
@@ -34,7 +34,7 @@ Copie esse hash. É ele que um atacante teria em mãos — **sem saber a senha**
 Agora o papel do atacante: descobrir a senha a partir só do hash.
 
 ```bash
-python -m hashforge crack e4ad93ca07acb8d908a3aa41e920ea4f4ef4f26e7f86cf8291c5db289780a5ae \
+python -m bytecrack crack e4ad93ca07acb8d908a3aa41e920ea4f4ef4f26e7f86cf8291c5db289780a5ae \
     --algo sha256 \
     --wordlist wordlists/senhas-comuns.txt
 ```
@@ -56,10 +56,10 @@ Repita o processo, mas com uma senha longa e aleatória:
 
 ```bash
 # cria o alvo
-python -m hashforge hash "7#qL!v9z@Rm2Xw" --algo sha256
+python -m bytecrack hash "7#qL!v9z@Rm2Xw" --algo sha256
 
 # tenta quebrar
-python -m hashforge crack <hash-gerado-acima> \
+python -m bytecrack crack <hash-gerado-acima> \
     --algo sha256 \
     --wordlist wordlists/senhas-comuns.txt
 ```
@@ -80,14 +80,14 @@ que senhas longas e aleatórias protegem você.
 
 ```bash
 # mesmo "iloveyou", mas agora com um salt
-python -m hashforge hash "iloveyou" --algo sha256 --salt k7x2
+python -m bytecrack hash "iloveyou" --algo sha256 --salt k7x2
 ```
 
 Repare: o hash ficou **completamente diferente** do Passo 2, mesmo sendo a mesma
 senha. Para quebrá-lo, o atacante precisa saber (ou descobrir) o salt:
 
 ```bash
-python -m hashforge crack <hash-com-salt> \
+python -m bytecrack crack <hash-com-salt> \
     --algo sha256 --salt k7x2 \
     --wordlist wordlists/senhas-comuns.txt
 ```

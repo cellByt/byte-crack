@@ -1,10 +1,10 @@
-# 🔨 HashForge
+# 🔨 ByteCrack
 
 > Um **quebrador de hash** educacional, escrito do zero em Python — no estilo do
 > [Hashcat](https://hashcat.net/) e do [John the Ripper](https://www.openwall.com/john/).
 >
 > Projeto de portfólio para estudo de cibersegurança. **Uso estritamente
-> educacional e autorizado.** (O nome *HashForge* é provisório — dá pra trocar
+> educacional e autorizado.** (O nome *ByteCrack* é provisório — dá pra trocar
 > depois sem problema.)
 
 ---
@@ -59,7 +59,7 @@ Como não dá pra "desfazer" o hash, o truque é outro: **adivinhar**.
 
 Repetindo isso **milhões de vezes** com uma lista de senhas comuns, descobrimos
 um número assustador de senhas na vida real. Isso se chama **ataque de
-dicionário** — e é o que a Etapa 1 do HashForge faz.
+dicionário** — e é o que a Etapa 1 do ByteCrack faz.
 
 ### Por que senha fraca "cai" e senha forte não?
 
@@ -82,7 +82,7 @@ hash( "123456" + "x9f2" )   ->  um hash totalmente diferente
 
 Com salt, duas pessoas que usam a senha `123456` acabam com hashes diferentes.
 Isso impede o atacante de usar tabelas de hashes já prontas (as *rainbow
-tables*) e o obriga a quebrar cada senha individualmente. O HashForge já suporta
+tables*) e o obriga a quebrar cada senha individualmente. O ByteCrack já suporta
 salt (veja abaixo).
 
 ---
@@ -94,21 +94,21 @@ apenas a biblioteca padrão).
 
 ```bash
 # 1) Clone o repositório
-git clone https://github.com/cellByt/hashforge.git
-cd hashforge
+git clone https://github.com/cellByt/byte-crack.git
+cd byte-crack
 ```
 
 ### Gerar um hash (para ter um alvo de teste)
 
 ```bash
-python -m hashforge hash "123456" --algo md5
+python -m bytecrack hash "123456" --algo md5
 # -> e10adc3949ba59abbe56e057f20f883e
 ```
 
 ### Quebrar um hash com uma wordlist
 
 ```bash
-python -m hashforge crack e10adc3949ba59abbe56e057f20f883e \
+python -m bytecrack crack e10adc3949ba59abbe56e057f20f883e \
     --algo md5 \
     --wordlist wordlists/senhas-comuns.txt
 ```
@@ -130,10 +130,10 @@ Saída:
 
 ```bash
 # gerar o alvo com salt "x9f2"
-python -m hashforge hash "admin" --algo sha256 --salt x9f2
+python -m bytecrack hash "admin" --algo sha256 --salt x9f2
 
 # quebrar informando o mesmo salt
-python -m hashforge crack <hash-gerado> \
+python -m bytecrack crack <hash-gerado> \
     --algo sha256 --salt x9f2 \
     --wordlist wordlists/senhas-comuns.txt
 ```
@@ -144,7 +144,7 @@ Por padrão o salt entra como **sufixo** (`senha+salt`). Para usar como
 ### Descobrir o algoritmo de um hash
 
 ```bash
-python -m hashforge identify e10adc3949ba59abbe56e057f20f883e
+python -m bytecrack identify e10adc3949ba59abbe56e057f20f883e
 # -> Candidatos: md5
 ```
 
@@ -157,9 +157,9 @@ python -m hashforge identify e10adc3949ba59abbe56e057f20f883e
 ## 🗂️ Estrutura do projeto
 
 ```
-hashforge/
-├── hashforge/              # o código da ferramenta (um "pacote" Python)
-│   ├── __main__.py         # permite rodar com  python -m hashforge
+bytecrack/
+├── bytecrack/              # o código da ferramenta (um "pacote" Python)
+│   ├── __main__.py         # permite rodar com  python -m bytecrack
 │   ├── cli.py              # os comandos do terminal (crack, hash, identify)
 │   ├── hashing.py          # calcular e identificar hashes (+ salt)
 │   ├── dictionary.py       # o ataque de dicionário em si

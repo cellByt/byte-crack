@@ -1,5 +1,5 @@
 """
-HashForge — um quebrador de hash educacional, escrito do zero em Python.
+ByteCrack — um quebrador de hash educacional, escrito do zero em Python.
 
 Projeto de portfólio para estudo de cibersegurança. Uso estritamente
 educacional e autorizado (veja o README).

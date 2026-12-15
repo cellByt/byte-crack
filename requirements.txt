@@ -1,4 +1,4 @@
-# A Etapa 1 do HashForge usa SOMENTE a biblioteca padrão do Python.
+# A Etapa 1 do ByteCrack usa SOMENTE a biblioteca padrão do Python.
 # Não é preciso instalar nada! Basta ter Python 3.8 ou mais novo.
 #
 # Dependências de etapas futuras serão adicionadas aqui conforme necessário.
