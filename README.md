@@ -141,6 +141,40 @@ python -m bytecrack crack <hash-gerado> \
 Por padrão o salt entra como **sufixo** (`senha+salt`). Para usar como
 **prefixo** (`salt+senha`), acrescente `--salt-mode prefixo`.
 
+### Quebrar sem saber o algoritmo (detecção automática)
+
+Se você **não** passar `--algo`, o ByteCrack adivinha o algoritmo pelo
+**comprimento do hash** (um MD5 sempre tem 32 caracteres, um SHA-256 tem 64,
+etc.) e testa os candidatos automaticamente:
+
+```bash
+python -m bytecrack crack e10adc3949ba59abbe56e057f20f883e \
+    --wordlist wordlists/senhas-comuns.txt
+```
+
+Saída:
+
+```
+[*] Alvo:      e10adc3949ba59abbe56e057f20f883e
+[*] Algoritmo: detecção automática pelo comprimento (32 caracteres)
+[*] Candidatos: md5
+[*] Wordlist:  wordlists/senhas-comuns.txt
+
+[##############################] 100.0%  1/227  9.4K/s  ETA 00:00
+
+[+] SENHA ENCONTRADA: 123456
+[+] Algoritmo detectado: md5
+[*] 1 tentativas em 0.00s
+```
+
+Se o comprimento não bater com nenhum algoritmo conhecido, o ByteCrack avisa e
+pede que você informe o algoritmo com `--algo`.
+
+> **Por que isso funciona?** O comprimento do hash praticamente entrega o
+> algoritmo — é o primeiro passo que ferramentas profissionais (como o
+> Hashcat) fazem. Passar `--algo` manualmente continua valendo e é um pouco
+> mais rápido quando você já sabe o algoritmo.
+
 ### Descobrir o algoritmo de um hash
 
 ```bash
@@ -194,9 +228,10 @@ funcionava quebrou sem você perceber.
 
 ## 🗺️ Para onde o projeto vai
 
-Este repositório está na **Etapa 1** (ataque de dicionário funcionando). As
-próximas etapas (brute-force, detecção automática de algoritmo, performance com
-múltiplos núcleos, etc.) estão descritas no **[ROADMAP.md](ROADMAP.md)**.
+Este repositório já concluiu a **Etapa 1** (ataque de dicionário) e a
+**Etapa 2** (detecção automática de algoritmo). As próximas etapas (brute-force,
+regras de transformação, performance com múltiplos núcleos, etc.) estão
+descritas no **[ROADMAP.md](ROADMAP.md)**.
 
 ---
 
