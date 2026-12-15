@@ -1,5 +1,5 @@
 """
-gui.py — uma interface gráfica (GUI) simples para o ByteCrack.
+gui.py — uma interface gráfica (GUI) para o ByteCrack.
 
 Por que tkinter?
     O tkinter já vem junto com o Python (biblioteca padrão), então mantemos a
@@ -17,6 +17,13 @@ O que esta tela faz?
     A CLI continua funcionando exatamente como antes; a GUI é só outra "porta
     de entrada" para o mesmo motor (os módulos hashing.py e dictionary.py).
 
+Sobre o visual:
+    A cara é de um "console de segurança": fundo escuro de ardósia, um único
+    acento âmbar (a cor do "calor" de um ataque em andamento) e a fonte
+    monoespaçada reservada para os DADOS de verdade — os hashes e o log — que
+    é onde ela significa alguma coisa. Os rótulos do formulário ficam numa
+    fonte normal, para a tela não virar um bloco de monoespaçado.
+
 Como a GUI não trava durante um ataque longo:
     O ataque de dicionário pode demorar. Se rodássemos ele na mesma thread da
     interface, a janela "congelaria". Por isso o ataque roda numa thread
@@ -29,7 +36,7 @@ import queue
 import threading
 import time
 import tkinter as tk
-from tkinter import filedialog, ttk
+from tkinter import filedialog, font as tkfont, ttk
 
 from .hashing import (
     ALGORITMOS_SUPORTADOS,
@@ -44,9 +51,33 @@ from .dictionary import ataque_de_dicionario_multi, contar_linhas
 OPCAO_AUTO = "Detectar automaticamente"
 
 AVISO = (
-    "Uso educacional e autorizado. Quebre apenas hashes seus ou que você "
+    "Uso educacional e autorizado — quebre apenas hashes seus ou que você "
     "tem permissão explícita para testar."
 )
+
+# ---------------------------------------------------------------------------
+# Paleta — um "console de segurança" escuro, com um acento âmbar.
+# Nomes em vez de hex espalhados pelo código, para ser fácil de ajustar.
+# ---------------------------------------------------------------------------
+COR_FUNDO = "#0f1620"      # ardósia bem escura (não é preto puro de propósito)
+COR_PAINEL = "#1b2430"     # fundo dos campos e painéis
+COR_CONSOLE = "#0b1119"    # fundo do log (um tom mais fundo que o resto)
+COR_BORDA = "#2b3545"      # linhas e contornos discretos
+COR_TEXTO = "#e6edf3"      # texto principal
+COR_SUAVE = "#8b98a9"      # texto secundário / dicas
+COR_ACENTO = "#f5a524"     # âmbar: botão principal, destaques
+COR_ACENTO_TINTA = "#1a1205"  # texto escuro por cima do âmbar
+COR_OK = "#3fb950"         # verde: senha encontrada
+COR_ALERTA = "#f85149"     # vermelho: erros e aviso de uso
+
+
+def _primeira_familia_disponivel(candidatas, reserva):
+    """Devolve a primeira fonte instalada da lista (ou uma reserva segura)."""
+    instaladas = set(tkfont.families())
+    for familia in candidatas:
+        if familia in instaladas:
+            return familia
+    return reserva
 
 
 class AplicativoByteCrack:
@@ -55,83 +86,281 @@ class AplicativoByteCrack:
     def __init__(self, raiz):
         self.raiz = raiz
         raiz.title("ByteCrack — quebrador de hash educacional")
-        raiz.minsize(640, 520)
+        raiz.minsize(720, 600)
+        raiz.configure(background=COR_FUNDO)
+
+        self._preparar_fontes()
+        self._preparar_estilo()
 
         # Fila usada pela thread do ataque para falar com a interface.
         self.fila = queue.Queue()
         self.thread_ataque = None
 
-        caderno = ttk.Notebook(raiz)
-        caderno.pack(fill="both", expand=True, padx=10, pady=10)
+        self._montar_cabecalho(raiz)
 
-        self.aba_quebrar = ttk.Frame(caderno)
-        self.aba_hash = ttk.Frame(caderno)
-        self.aba_identificar = ttk.Frame(caderno)
-        caderno.add(self.aba_quebrar, text="Quebrar")
-        caderno.add(self.aba_hash, text="Gerar hash")
-        caderno.add(self.aba_identificar, text="Identificar")
+        caderno = ttk.Notebook(raiz)
+        caderno.pack(fill="both", expand=True, padx=18, pady=(4, 8))
+
+        self.aba_quebrar = ttk.Frame(caderno, padding=16)
+        self.aba_hash = ttk.Frame(caderno, padding=16)
+        self.aba_identificar = ttk.Frame(caderno, padding=16)
+        caderno.add(self.aba_quebrar, text="  Quebrar  ")
+        caderno.add(self.aba_hash, text="  Gerar hash  ")
+        caderno.add(self.aba_identificar, text="  Identificar  ")
 
         self._montar_aba_quebrar(self.aba_quebrar)
         self._montar_aba_hash(self.aba_hash)
         self._montar_aba_identificar(self.aba_identificar)
 
-        ttk.Label(raiz, text=AVISO, foreground="#a33", wraplength=620).pack(
-            fill="x", padx=10, pady=(0, 10)
+        ttk.Label(raiz, text=AVISO, style="Aviso.TLabel", wraplength=680).pack(
+            fill="x", padx=18, pady=(0, 14)
         )
 
         # Começa a checar a fila periodicamente (a cada 100 ms).
         self.raiz.after(100, self._processar_fila)
 
     # ------------------------------------------------------------------ #
+    # Aparência (fontes + estilo ttk)
+    # ------------------------------------------------------------------ #
+    def _preparar_fontes(self):
+        sans = _primeira_familia_disponivel(
+            ["Segoe UI", "Helvetica Neue", "DejaVu Sans", "Arial"], "TkDefaultFont"
+        )
+        mono = _primeira_familia_disponivel(
+            ["DejaVu Sans Mono", "Consolas", "Menlo", "Courier New"], "TkFixedFont"
+        )
+        self.fonte_titulo = tkfont.Font(family=sans, size=22, weight="bold")
+        self.fonte_tag = tkfont.Font(family=mono, size=10)
+        self.fonte_rotulo = tkfont.Font(family=sans, size=10)
+        self.fonte_dica = tkfont.Font(family=sans, size=9, slant="italic")
+        self.fonte_secao = tkfont.Font(family=sans, size=10, weight="bold")
+        self.fonte_botao = tkfont.Font(family=sans, size=10, weight="bold")
+        self.fonte_mono = tkfont.Font(family=mono, size=10)
+
+    def _preparar_estilo(self):
+        estilo = ttk.Style(self.raiz)
+        # O tema 'clam' é o que melhor aceita cores customizadas.
+        try:
+            estilo.theme_use("clam")
+        except tk.TclError:
+            pass
+
+        estilo.configure(
+            ".",
+            background=COR_FUNDO,
+            foreground=COR_TEXTO,
+            fieldbackground=COR_PAINEL,
+            bordercolor=COR_BORDA,
+            font=self.fonte_rotulo,
+        )
+        estilo.configure("TFrame", background=COR_FUNDO)
+        estilo.configure("TLabel", background=COR_FUNDO, foreground=COR_TEXTO)
+        estilo.configure("Titulo.TLabel", font=self.fonte_titulo)
+        estilo.configure("Marca.TLabel", foreground=COR_ACENTO, font=self.fonte_mono)
+        estilo.configure("Tagline.TLabel", foreground=COR_SUAVE)
+        estilo.configure(
+            "Dica.TLabel", foreground=COR_SUAVE, font=self.fonte_dica
+        )
+        estilo.configure(
+            "Aviso.TLabel", foreground=COR_ALERTA, font=self.fonte_dica
+        )
+
+        # Painéis agrupadores (ttk.Labelframe).
+        estilo.configure(
+            "TLabelframe", background=COR_FUNDO, bordercolor=COR_BORDA
+        )
+        estilo.configure(
+            "TLabelframe.Label",
+            background=COR_FUNDO,
+            foreground=COR_SUAVE,
+            font=self.fonte_secao,
+        )
+
+        # Campos de texto e combos.
+        estilo.configure(
+            "TEntry",
+            fieldbackground=COR_PAINEL,
+            foreground=COR_TEXTO,
+            insertcolor=COR_TEXTO,
+            bordercolor=COR_BORDA,
+            padding=6,
+        )
+        estilo.map("TEntry", bordercolor=[("focus", COR_ACENTO)])
+        estilo.configure(
+            "TCombobox",
+            fieldbackground=COR_PAINEL,
+            background=COR_PAINEL,
+            foreground=COR_TEXTO,
+            arrowcolor=COR_TEXTO,
+            bordercolor=COR_BORDA,
+            padding=5,
+        )
+        estilo.map(
+            "TCombobox",
+            fieldbackground=[("readonly", COR_PAINEL)],
+            bordercolor=[("focus", COR_ACENTO)],
+        )
+        # A listinha que abre no combo é um widget tk "clássico": estilizamos
+        # pela base de opções do Tk.
+        self.raiz.option_add("*TCombobox*Listbox.background", COR_PAINEL)
+        self.raiz.option_add("*TCombobox*Listbox.foreground", COR_TEXTO)
+        self.raiz.option_add("*TCombobox*Listbox.selectBackground", COR_ACENTO)
+        self.raiz.option_add(
+            "*TCombobox*Listbox.selectForeground", COR_ACENTO_TINTA
+        )
+
+        # Botões: o comum é discreto; o de ação principal é âmbar.
+        estilo.configure(
+            "TButton",
+            background=COR_PAINEL,
+            foreground=COR_TEXTO,
+            bordercolor=COR_BORDA,
+            focuscolor=COR_FUNDO,
+            padding=(12, 7),
+        )
+        estilo.map(
+            "TButton",
+            background=[("active", COR_BORDA)],
+            bordercolor=[("active", COR_ACENTO)],
+        )
+        estilo.configure(
+            "Acento.TButton",
+            background=COR_ACENTO,
+            foreground=COR_ACENTO_TINTA,
+            font=self.fonte_botao,
+            padding=(16, 9),
+        )
+        estilo.map(
+            "Acento.TButton",
+            background=[("active", "#ffb93d"), ("disabled", COR_BORDA)],
+            foreground=[("disabled", COR_SUAVE)],
+        )
+
+        # Abas.
+        estilo.configure("TNotebook", background=COR_FUNDO, borderwidth=0)
+        estilo.configure(
+            "TNotebook.Tab",
+            background=COR_FUNDO,
+            foreground=COR_SUAVE,
+            padding=(14, 8),
+            borderwidth=0,
+        )
+        estilo.map(
+            "TNotebook.Tab",
+            background=[("selected", COR_PAINEL)],
+            foreground=[("selected", COR_ACENTO)],
+        )
+
+        # Barra de progresso.
+        estilo.configure(
+            "TProgressbar",
+            troughcolor=COR_PAINEL,
+            background=COR_ACENTO,
+            bordercolor=COR_BORDA,
+            thickness=10,
+        )
+
+    def _montar_cabecalho(self, raiz):
+        cabecalho = ttk.Frame(raiz, padding=(18, 16, 18, 8))
+        cabecalho.pack(fill="x")
+        ttk.Label(cabecalho, text="ByteCrack", style="Titulo.TLabel").pack(
+            anchor="w"
+        )
+        ttk.Label(
+            cabecalho,
+            text="quebrador de hash educacional",
+            style="Tagline.TLabel",
+        ).pack(anchor="w")
+        ttk.Label(
+            cabecalho,
+            text="md5 · sha1 · sha256 · sha512",
+            style="Marca.TLabel",
+        ).pack(anchor="w", pady=(6, 0))
+
+    def _rotulo(self, pai, texto, linha):
+        ttk.Label(pai, text=texto).grid(
+            row=linha, column=0, sticky="w", padx=(0, 10), pady=5
+        )
+
+    # ------------------------------------------------------------------ #
     # Aba "Quebrar" (ataque de dicionário)
     # ------------------------------------------------------------------ #
     def _montar_aba_quebrar(self, aba):
-        quadro = ttk.Frame(aba)
-        quadro.pack(fill="x", padx=10, pady=10)
+        grupo = ttk.Labelframe(aba, text="Alvo e opções", padding=14)
+        grupo.pack(fill="x")
+        grupo.columnconfigure(1, weight=1)
 
-        ttk.Label(quadro, text="Hash alvo:").grid(row=0, column=0, sticky="w")
-        self.entrada_hash = ttk.Entry(quadro, width=64)
-        self.entrada_hash.grid(row=0, column=1, columnspan=2, sticky="we", pady=3)
+        self._rotulo(grupo, "Hash alvo", 0)
+        self.entrada_hash = ttk.Entry(grupo, font=self.fonte_mono)
+        self.entrada_hash.grid(row=0, column=1, columnspan=2, sticky="we", pady=5)
 
-        ttk.Label(quadro, text="Algoritmo:").grid(row=1, column=0, sticky="w")
+        self._rotulo(grupo, "Algoritmo", 1)
         self.combo_algo = ttk.Combobox(
-            quadro,
+            grupo,
             state="readonly",
             values=[OPCAO_AUTO] + sorted(ALGORITMOS_SUPORTADOS),
         )
         self.combo_algo.current(0)
-        self.combo_algo.grid(row=1, column=1, columnspan=2, sticky="we", pady=3)
+        self.combo_algo.grid(row=1, column=1, columnspan=2, sticky="we", pady=5)
+        ttk.Label(
+            grupo,
+            text="No automático, descobrimos o algoritmo pelo tamanho do hash.",
+            style="Dica.TLabel",
+        ).grid(row=2, column=1, columnspan=2, sticky="w")
 
-        ttk.Label(quadro, text="Wordlist:").grid(row=2, column=0, sticky="w")
-        self.entrada_wordlist = ttk.Entry(quadro, width=50)
-        self.entrada_wordlist.grid(row=2, column=1, sticky="we", pady=3)
-        ttk.Button(quadro, text="Procurar…", command=self._escolher_wordlist).grid(
-            row=2, column=2, sticky="we", padx=(6, 0)
+        self._rotulo(grupo, "Wordlist", 3)
+        self.entrada_wordlist = ttk.Entry(grupo)
+        self.entrada_wordlist.grid(row=3, column=1, sticky="we", pady=5)
+        ttk.Button(grupo, text="Procurar…", command=self._escolher_wordlist).grid(
+            row=3, column=2, sticky="we", padx=(8, 0)
         )
 
-        ttk.Label(quadro, text="Salt (opcional):").grid(row=3, column=0, sticky="w")
-        self.entrada_salt = ttk.Entry(quadro, width=30)
-        self.entrada_salt.grid(row=3, column=1, sticky="we", pady=3)
+        self._rotulo(grupo, "Salt (opcional)", 4)
+        self.entrada_salt = ttk.Entry(grupo)
+        self.entrada_salt.grid(row=4, column=1, sticky="we", pady=5)
 
-        ttk.Label(quadro, text="Modo do salt:").grid(row=4, column=0, sticky="w")
+        self._rotulo(grupo, "Modo do salt", 5)
         self.combo_modo = ttk.Combobox(
-            quadro, state="readonly", values=["sufixo", "prefixo"]
+            grupo, state="readonly", values=["sufixo", "prefixo"], width=12
         )
         self.combo_modo.current(0)
-        self.combo_modo.grid(row=4, column=1, sticky="w", pady=3)
+        self.combo_modo.grid(row=5, column=1, sticky="w", pady=5)
 
-        quadro.columnconfigure(1, weight=1)
-
+        barra_acoes = ttk.Frame(aba)
+        barra_acoes.pack(fill="x", pady=(14, 8))
         self.botao_quebrar = ttk.Button(
-            aba, text="Quebrar", command=self._iniciar_quebra
+            barra_acoes,
+            text="Quebrar hash",
+            style="Acento.TButton",
+            command=self._iniciar_quebra,
         )
-        self.botao_quebrar.pack(padx=10, pady=(0, 6), anchor="w")
+        self.botao_quebrar.pack(side="left")
 
         self.progresso = ttk.Progressbar(aba, mode="determinate")
-        self.progresso.pack(fill="x", padx=10, pady=(0, 6))
+        self.progresso.pack(fill="x", pady=(0, 10))
 
-        self.log = tk.Text(aba, height=12, wrap="word", state="disabled")
-        self.log.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+        self.log = tk.Text(
+            aba,
+            height=11,
+            wrap="word",
+            state="disabled",
+            background=COR_CONSOLE,
+            foreground=COR_TEXTO,
+            insertbackground=COR_TEXTO,
+            font=self.fonte_mono,
+            relief="flat",
+            padx=12,
+            pady=10,
+            highlightthickness=1,
+            highlightbackground=COR_BORDA,
+            highlightcolor=COR_BORDA,
+        )
+        self.log.pack(fill="both", expand=True)
+        # Cores por tipo de mensagem no log.
+        self.log.tag_configure("info", foreground=COR_SUAVE)
+        self.log.tag_configure("destaque", foreground=COR_ACENTO)
+        self.log.tag_configure("sucesso", foreground=COR_OK)
+        self.log.tag_configure("erro", foreground=COR_ALERTA)
 
     def _escolher_wordlist(self):
         caminho = filedialog.askopenfilename(
@@ -142,10 +371,10 @@ class AplicativoByteCrack:
             self.entrada_wordlist.delete(0, tk.END)
             self.entrada_wordlist.insert(0, caminho)
 
-    def _escrever_log(self, texto):
+    def _escrever_log(self, texto, tag=None):
         """Acrescenta uma linha na área de log (que fica somente-leitura)."""
         self.log.configure(state="normal")
-        self.log.insert(tk.END, texto + "\n")
+        self.log.insert(tk.END, texto + "\n", tag or ())
         self.log.see(tk.END)
         self.log.configure(state="disabled")
 
@@ -168,13 +397,15 @@ class AplicativoByteCrack:
         self._limpar_log()
 
         if not hash_alvo:
-            self._escrever_log("[!] Informe o hash alvo.")
+            self._escrever_log("[!] Informe o hash alvo.", "erro")
             return
         if not caminho_wordlist:
-            self._escrever_log("[!] Escolha uma wordlist.")
+            self._escrever_log("[!] Escolha uma wordlist.", "erro")
             return
         if not os.path.isfile(caminho_wordlist):
-            self._escrever_log(f"[!] Wordlist não encontrada: {caminho_wordlist}")
+            self._escrever_log(
+                f"[!] Wordlist não encontrada: {caminho_wordlist}", "erro"
+            )
             return
 
         # "Detectar automaticamente" vira "sem algoritmo escolhido".
@@ -182,20 +413,25 @@ class AplicativoByteCrack:
         try:
             algoritmos, auto = algoritmos_candidatos(hash_alvo, algo_escolhido)
         except ValueError as erro:
-            self._escrever_log(f"[!] {erro}")
+            self._escrever_log(f"[!] {erro}", "erro")
             return
 
-        self._escrever_log(f"[*] Alvo:      {hash_alvo}")
+        self._escrever_log(f"[*] Alvo:      {hash_alvo}", "info")
         if auto:
             self._escrever_log(
                 f"[*] Algoritmo: detecção automática pelo comprimento "
-                f"({len(hash_alvo)} caracteres)"
+                f"({len(hash_alvo)} caracteres)",
+                "info",
             )
-            self._escrever_log(f"[*] Candidatos: {', '.join(algoritmos)}")
+            self._escrever_log(
+                f"[*] Candidatos: {', '.join(algoritmos)}", "destaque"
+            )
         else:
-            self._escrever_log(f"[*] Algoritmo: {algoritmos[0]}")
+            self._escrever_log(f"[*] Algoritmo: {algoritmos[0]}", "info")
         if salt:
-            self._escrever_log(f"[*] Salt:      '{salt}' (modo: {modo_salt})")
+            self._escrever_log(
+                f"[*] Salt:      '{salt}' (modo: {modo_salt})", "info"
+            )
 
         self.botao_quebrar.configure(state="disabled")
         self.progresso.configure(value=0)
@@ -244,7 +480,7 @@ class AplicativoByteCrack:
                 elif tipo == "progresso":
                     self.progresso.configure(value=dado)
                 elif tipo == "erro":
-                    self._escrever_log(f"[!] {dado}")
+                    self._escrever_log(f"[!] {dado}", "erro")
                     self.botao_quebrar.configure(state="normal")
                 elif tipo == "fim":
                     self._mostrar_resultado(dado)
@@ -258,61 +494,70 @@ class AplicativoByteCrack:
         self.progresso.configure(value=self.progresso.cget("maximum"))
         self._escrever_log("")
         if resultado["encontrada"]:
-            self._escrever_log(f"[+] SENHA ENCONTRADA: {resultado['senha']}")
+            self._escrever_log(
+                f"[+] SENHA ENCONTRADA: {resultado['senha']}", "sucesso"
+            )
             if resultado.get("auto"):
                 self._escrever_log(
-                    f"[+] Algoritmo detectado: {resultado['algoritmo']}"
+                    f"[+] Algoritmo detectado: {resultado['algoritmo']}",
+                    "sucesso",
                 )
         else:
-            self._escrever_log("[-] Senha não encontrada nesta wordlist.")
+            self._escrever_log(
+                "[-] Senha não encontrada nesta wordlist.", "erro"
+            )
         decorrido = resultado.get("decorrido", 0)
         tentativas = resultado["tentativas"]
         if decorrido > 0:
             self._escrever_log(
                 f"[*] {tentativas} tentativas em {decorrido:.2f}s "
-                f"({tentativas / decorrido:.0f} hashes/s)"
+                f"({tentativas / decorrido:.0f} hashes/s)",
+                "info",
             )
         else:
-            self._escrever_log(f"[*] {tentativas} tentativas")
+            self._escrever_log(f"[*] {tentativas} tentativas", "info")
 
     # ------------------------------------------------------------------ #
     # Aba "Gerar hash"
     # ------------------------------------------------------------------ #
     def _montar_aba_hash(self, aba):
-        quadro = ttk.Frame(aba)
-        quadro.pack(fill="x", padx=10, pady=10)
+        grupo = ttk.Labelframe(aba, text="Texto e opções", padding=14)
+        grupo.pack(fill="x")
+        grupo.columnconfigure(1, weight=1)
 
-        ttk.Label(quadro, text="Texto:").grid(row=0, column=0, sticky="w")
-        self.entrada_texto_hash = ttk.Entry(quadro, width=50)
-        self.entrada_texto_hash.grid(row=0, column=1, sticky="we", pady=3)
+        self._rotulo(grupo, "Texto", 0)
+        self.entrada_texto_hash = ttk.Entry(grupo)
+        self.entrada_texto_hash.grid(row=0, column=1, sticky="we", pady=5)
 
-        ttk.Label(quadro, text="Algoritmo:").grid(row=1, column=0, sticky="w")
+        self._rotulo(grupo, "Algoritmo", 1)
         self.combo_algo_hash = ttk.Combobox(
-            quadro, state="readonly", values=sorted(ALGORITMOS_SUPORTADOS)
+            grupo, state="readonly", values=sorted(ALGORITMOS_SUPORTADOS), width=12
         )
         self.combo_algo_hash.current(0)
-        self.combo_algo_hash.grid(row=1, column=1, sticky="w", pady=3)
+        self.combo_algo_hash.grid(row=1, column=1, sticky="w", pady=5)
 
-        ttk.Label(quadro, text="Salt (opcional):").grid(row=2, column=0, sticky="w")
-        self.entrada_salt_hash = ttk.Entry(quadro, width=30)
-        self.entrada_salt_hash.grid(row=2, column=1, sticky="w", pady=3)
+        self._rotulo(grupo, "Salt (opcional)", 2)
+        self.entrada_salt_hash = ttk.Entry(grupo)
+        self.entrada_salt_hash.grid(row=2, column=1, sticky="we", pady=5)
 
-        ttk.Label(quadro, text="Modo do salt:").grid(row=3, column=0, sticky="w")
+        self._rotulo(grupo, "Modo do salt", 3)
         self.combo_modo_hash = ttk.Combobox(
-            quadro, state="readonly", values=["sufixo", "prefixo"]
+            grupo, state="readonly", values=["sufixo", "prefixo"], width=12
         )
         self.combo_modo_hash.current(0)
-        self.combo_modo_hash.grid(row=3, column=1, sticky="w", pady=3)
+        self.combo_modo_hash.grid(row=3, column=1, sticky="w", pady=5)
 
-        quadro.columnconfigure(1, weight=1)
+        ttk.Button(
+            aba,
+            text="Calcular hash",
+            style="Acento.TButton",
+            command=self._calcular_hash,
+        ).pack(anchor="w", pady=(14, 10))
 
-        ttk.Button(aba, text="Calcular hash", command=self._calcular_hash).pack(
-            padx=10, pady=(0, 6), anchor="w"
-        )
-
-        ttk.Label(aba, text="Resultado:").pack(padx=10, anchor="w")
-        self.saida_hash = ttk.Entry(aba, width=80)
-        self.saida_hash.pack(fill="x", padx=10, pady=(0, 10))
+        grupo_saida = ttk.Labelframe(aba, text="Resultado", padding=14)
+        grupo_saida.pack(fill="x")
+        self.saida_hash = ttk.Entry(grupo_saida, font=self.fonte_mono)
+        self.saida_hash.pack(fill="x")
 
     def _calcular_hash(self):
         texto = self.entrada_texto_hash.get()
@@ -330,20 +575,31 @@ class AplicativoByteCrack:
     # Aba "Identificar"
     # ------------------------------------------------------------------ #
     def _montar_aba_identificar(self, aba):
-        quadro = ttk.Frame(aba)
-        quadro.pack(fill="x", padx=10, pady=10)
+        grupo = ttk.Labelframe(aba, text="Hash", padding=14)
+        grupo.pack(fill="x")
+        grupo.columnconfigure(1, weight=1)
 
-        ttk.Label(quadro, text="Hash:").grid(row=0, column=0, sticky="w")
-        self.entrada_hash_id = ttk.Entry(quadro, width=64)
-        self.entrada_hash_id.grid(row=0, column=1, sticky="we", pady=3)
-        quadro.columnconfigure(1, weight=1)
+        self._rotulo(grupo, "Hash", 0)
+        self.entrada_hash_id = ttk.Entry(grupo, font=self.fonte_mono)
+        self.entrada_hash_id.grid(row=0, column=1, sticky="we", pady=5)
 
-        ttk.Button(aba, text="Identificar", command=self._identificar).pack(
-            padx=10, pady=(0, 6), anchor="w"
+        ttk.Button(
+            aba,
+            text="Identificar",
+            style="Acento.TButton",
+            command=self._identificar,
+        ).pack(anchor="w", pady=(14, 10))
+
+        grupo_saida = ttk.Labelframe(aba, text="Palpite", padding=14)
+        grupo_saida.pack(fill="x")
+        self.saida_id = ttk.Label(
+            grupo_saida,
+            text="Cole um hash acima e clique em Identificar.",
+            style="Dica.TLabel",
+            wraplength=620,
+            justify="left",
         )
-
-        self.saida_id = ttk.Label(aba, text="", wraplength=600, justify="left")
-        self.saida_id.pack(fill="x", padx=10, pady=(0, 10), anchor="w")
+        self.saida_id.pack(fill="x", anchor="w")
 
     def _identificar(self):
         hash_alvo = self.entrada_hash_id.get().strip()
