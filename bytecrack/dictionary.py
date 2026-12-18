@@ -22,9 +22,16 @@ def contar_linhas(caminho_wordlist):
     gigantes (milhões de senhas) sem estourar a memória.
     """
     total = 0
+    ultimo_byte = b""
     with open(caminho_wordlist, "rb") as arquivo:
         for bloco in iter(lambda: arquivo.read(1024 * 1024), b""):
             total += bloco.count(b"\n")
+            ultimo_byte = bloco[-1:]
+    # A última linha pode não terminar em "\n" (muitos editores salvam assim).
+    # Nesse caso ela não foi contada acima, mas o laço do ataque ainda vai
+    # lê-la — então somamos 1 para o total bater com o nº real de senhas.
+    if ultimo_byte and ultimo_byte != b"\n":
+        total += 1
     return total
 
 
