@@ -38,16 +38,17 @@ Hoje o `identify` só olha o comprimento. Agora o `crack` também usa isso.
 
 ---
 
-## 🔜 Etapa 3 — Ataque de força bruta (brute-force)
+## ✅ Etapa 3 — Ataque de força bruta (feito)
 
 Quando a senha **não** está em nenhuma wordlist, a única saída é testar todas as
 combinações possíveis de caracteres.
 
-- [ ] Gerar combinações até um comprimento N (ex.: `a`, `b`, ... `aa`, `ab`, ...)
-- [ ] Deixar o usuário escolher o conjunto de caracteres (só números,
+- [x] Gerar combinações até um comprimento N (ex.: `a`, `b`, ... `aa`, `ab`, ...)
+- [x] Deixar o usuário escolher o conjunto de caracteres (só números,
       letras+números, com símbolos...)
-- [ ] Mostrar na prática **por que brute-force explode**: cada caractere a mais
-      multiplica o tempo. Essa é a lição central sobre comprimento de senha.
+- [x] Mostrar na prática **por que brute-force explode**: cada caractere a mais
+      multiplica o tempo. Essa é a lição central sobre comprimento de senha. (Comando `estimate`.)
+- [x] Força bruta também na GUI, com botão **Parar**
 
 **Conceito:** espaço de busca, complexidade exponencial, por que "senha longa"
 vence "senha complicada e curta".

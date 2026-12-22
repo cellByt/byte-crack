@@ -194,9 +194,11 @@ A janela tem três abas — **Quebrar**, **Gerar hash** e **Identificar** — co
 barra de progresso e detecção automática de algoritmo. O ataque roda numa
 thread separada, então a janela **não congela** enquanto trabalha.
 
-**Aba Quebrar** (ataque de dicionário com detecção automática de algoritmo):
+**Aba Quebrar** (dicionário ou força bruta, com detecção automática de algoritmo):
 
 ![Aba Quebrar da GUI do ByteCrack](docs/img/gui-quebrar.png)
+
+![Ataque de força bruta na GUI do ByteCrack](docs/img/gui-forca-bruta.png)
 
 **Aba Gerar hash** e **aba Identificar:**
 
@@ -208,6 +210,72 @@ thread separada, então a janela **não congela** enquanto trabalha.
 > Windows e no macOS ele já vem junto. Em algumas distribuições Linux é preciso
 > instalar o pacote do sistema `python3-tk` (ex.: `sudo apt install python3-tk`).
 > A linha de comando continua funcionando mesmo sem o tkinter.
+
+### Quebrar por força bruta (Etapa 3)
+
+E quando a senha **não** está em nenhuma wordlist? Sobra testar **todas as
+combinações** possíveis. Troque `--wordlist` por `--brute`:
+
+```bash
+# cria um alvo que não está na wordlist
+python -m bytecrack hash "x9k2" --algo md5
+# -> 9f6b0af1cc9b1bd1c43f6db70469a5ae
+
+# testa todas as combinações de letras minúsculas e números, de 1 a 4 caracteres
+python -m bytecrack crack 9f6b0af1cc9b1bd1c43f6db70469a5ae \
+    --brute --charset minusculas-numeros --max 4
+```
+
+Saída:
+
+```
+[*] Alvo:      9f6b0af1cc9b1bd1c43f6db70469a5ae
+[*] Algoritmo: detecção automática pelo comprimento (32 caracteres)
+[*] Candidatos: md5
+[*] Ataque:    força bruta
+[*] Conjunto:  minusculas-numeros (36 caracteres)
+[*] Tamanho:   de 1 até 4
+[*] Espaço de busca: 1.727.604 combinações
+
+[####################..........]  67.5%  1166825/1727604  1.5M/s  ETA 00:00
+
+[+] SENHA ENCONTRADA: x9k2
+[+] Algoritmo detectado: md5
+[*] 1166825 tentativas em 0.78s (1497961 hashes/s)
+```
+
+| Opção | O que faz | Padrão |
+|---|---|---|
+| `--charset` | `numeros`, `minusculas`, `maiusculas`, `letras`, `minusculas-numeros`, `letras-numeros` ou `tudo` (com símbolos) | `minusculas-numeros` |
+| `--min` / `--max` | tamanho mínimo e máximo da senha | `1` / `4` |
+
+Demorou demais? `Ctrl+C` para o ataque (na janela, use o botão **Parar**).
+
+### Ver por que a força bruta "explode"
+
+```bash
+python -m bytecrack estimate --charset minusculas-numeros --max 10
+```
+
+```
+[*] Conjunto:   minusculas-numeros (36 caracteres)
+[*] Velocidade: 1.789.614 hashes/s (medida agora neste computador)
+
+Tamanho                       Combinações  Tempo para testar todas
+      4                         1.679.616  menos de 1 segundo
+      6                     2.176.782.336  20 minutos
+      8                 2.821.109.907.456  18 dias
+     10             3.656.158.440.062.976  64 anos
+
+[*] Cada caractere a mais multiplica o tempo por 36.
+```
+
+(Saída resumida; os números mudam conforme o seu computador.) Quer simular um
+atacante com hardware melhor? Informe a velocidade: `--speed 1e9` equivale a
+um bilhão de hashes por segundo.
+
+> **A lição:** aumentar o **comprimento** da senha vale mais do que trocar uma
+> letra por símbolo. É por isso que senha longa vence senha curta e complicada.
 
 ### Algoritmos suportados
 
@@ -221,15 +289,18 @@ thread separada, então a janela **não congela** enquanto trabalha.
 bytecrack/
 ├── bytecrack/              # o código da ferramenta (um "pacote" Python)
 │   ├── __main__.py         # permite rodar com  python -m bytecrack
-│   ├── cli.py              # os comandos do terminal (crack, hash, identify)
+│   ├── cli.py              # os comandos do terminal (crack, estimate, hash, identify)
 │   ├── hashing.py          # calcular e identificar hashes (+ salt)
 │   ├── dictionary.py       # o ataque de dicionário em si
+│   ├── bruteforce.py       # o ataque de força bruta e as estimativas de tempo
 │   ├── gui.py              # a interface gráfica (janela tkinter)
 │   └── progress.py         # a barra de progresso (feita na mão, sem libs)
 ├── wordlists/
 │   └── senhas-comuns.txt   # lista de exemplo com senhas fracas conhecidas
 ├── tests/
-│   └── test_hashing.py     # testes automatizados
+│   ├── test_hashing.py     # testes de hash, dicionário e CLI
+│   ├── test_bruteforce.py  # testes da força bruta
+│   └── test_gui.py         # testes da janela
 ├── examples/
 │   └── exemplo.md          # um passo a passo guiado
 ├── README.md               # este arquivo
@@ -239,7 +310,7 @@ bytecrack/
 ```
 
 **Sugestão de leitura do código** (nesta ordem): `hashing.py` → `dictionary.py`
-→ `progress.py` → `cli.py` → `gui.py`. Todos os arquivos são bem comentados em
+→ `bruteforce.py` → `progress.py` → `cli.py` → `gui.py`. Todos os arquivos são bem comentados em
 português.
 
 ---
@@ -262,9 +333,9 @@ sem tela, use um display virtual: `xvfb-run -a python -m unittest tests.test_gui
 ## 🗺️ Para onde o projeto vai
 
 Este repositório já concluiu a **Etapa 1** (ataque de dicionário), a
-**Etapa 2** (detecção automática de algoritmo) e ganhou uma **interface gráfica
-(GUI)**. As próximas etapas (brute-force, regras de transformação, performance
-com múltiplos núcleos, etc.) estão descritas no **[ROADMAP.md](ROADMAP.md)**.
+**Etapa 2** (detecção automática de algoritmo), a **Etapa 3** (força bruta) e
+ganhou uma **interface gráfica (GUI)**. As próximas etapas (regras de
+transformação, arquivos com vários hashes, múltiplos núcleos, etc.) estão descritas no **[ROADMAP.md](ROADMAP.md)**.
 
 ---
 

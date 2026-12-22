@@ -10,12 +10,13 @@ Por que tkinter?
 O que esta tela faz?
     Expõe, de forma visual, os mesmos três comandos da linha de comando:
 
-        Quebrar      -> ataque de dicionário (com detecção automática de algoritmo)
+        Quebrar      -> ataque de dicionário ou de força bruta (com detecção
+                        automática de algoritmo)
         Gerar hash   -> calcula o hash de um texto
         Identificar  -> adivinha o algoritmo pelo comprimento do hash
 
     A CLI continua funcionando exatamente como antes; a GUI é só outra "porta
-    de entrada" para o mesmo motor (os módulos hashing.py e dictionary.py).
+    de entrada" para o mesmo motor (hashing.py, dictionary.py e bruteforce.py).
 
 Sobre o visual:
     A cara é de um "console de segurança": fundo escuro de ardósia, um único
@@ -25,7 +26,7 @@ Sobre o visual:
     fonte normal, para a tela não virar um bloco de monoespaçado.
 
 Como a GUI não trava durante um ataque longo:
-    O ataque de dicionário pode demorar. Se rodássemos ele na mesma thread da
+    O ataque pode demorar. Se rodássemos ele na mesma thread da
     interface, a janela "congelaria". Por isso o ataque roda numa thread
     separada e se comunica com a interface por uma fila (queue). A thread só
     coloca mensagens na fila; quem mexe nos widgets é sempre a thread principal.
@@ -44,11 +45,25 @@ from .hashing import (
     calcular_hash,
     identificar_por_comprimento,
 )
+from .bruteforce import (
+    CONJUNTOS,
+    ataque_de_forca_bruta,
+    contar_combinacoes,
+    formatar_numero,
+    validar_tamanhos,
+)
 from .dictionary import ataque_de_dicionario_multi, contar_linhas
 
 # Texto mostrado no seletor de algoritmo quando o usuário quer que o ByteCrack
 # descubra o algoritmo sozinho.
 OPCAO_AUTO = "Detectar automaticamente"
+
+# Os dois ataques que a aba "Quebrar" oferece.
+ATAQUE_DICIONARIO = "Dicionário (wordlist)"
+ATAQUE_FORCA_BRUTA = "Força bruta (todas as combinações)"
+
+# De quanto em quanto tempo a thread do ataque avisa a interface (segundos).
+INTERVALO_DE_PROGRESSO = 0.05
 
 AVISO = (
     "Uso educacional e autorizado — quebre apenas hashes seus ou que você "
@@ -80,13 +95,17 @@ def _primeira_familia_disponivel(candidatas, reserva):
     return reserva
 
 
+class AtaqueInterrompido(Exception):
+    """Levantada dentro da thread do ataque quando o usuário clica em Parar."""
+
+
 class AplicativoByteCrack:
     """Monta a janela e liga os botões ao motor do ByteCrack."""
 
     def __init__(self, raiz):
         self.raiz = raiz
         raiz.title("ByteCrack — quebrador de hash educacional")
-        raiz.minsize(720, 600)
+        raiz.minsize(720, 700)
         raiz.configure(background=COR_FUNDO)
 
         self._preparar_fontes()
@@ -95,8 +114,16 @@ class AplicativoByteCrack:
         # Fila usada pela thread do ataque para falar com a interface.
         self.fila = queue.Queue()
         self.thread_ataque = None
+        # "Bandeira" que a interface levanta para pedir que o ataque pare.
+        self.pedido_de_parada = threading.Event()
 
         self._montar_cabecalho(raiz)
+
+        # O aviso entra ANTES das abas, preso embaixo: assim, numa tela pequena, o
+        # que encolhe é o log, e o aviso de uso autorizado continua visível.
+        ttk.Label(raiz, text=AVISO, style="Aviso.TLabel", wraplength=680).pack(
+            side="bottom", fill="x", padx=18, pady=(0, 14)
+        )
 
         caderno = ttk.Notebook(raiz)
         caderno.pack(fill="both", expand=True, padx=18, pady=(4, 8))
@@ -111,10 +138,6 @@ class AplicativoByteCrack:
         self._montar_aba_quebrar(self.aba_quebrar)
         self._montar_aba_hash(self.aba_hash)
         self._montar_aba_identificar(self.aba_identificar)
-
-        ttk.Label(raiz, text=AVISO, style="Aviso.TLabel", wraplength=680).pack(
-            fill="x", padx=18, pady=(0, 14)
-        )
 
         # Começa a checar a fila periodicamente (a cada 100 ms).
         self.raiz.after(100, self._processar_fila)
@@ -186,6 +209,17 @@ class AplicativoByteCrack:
             padding=6,
         )
         estilo.map("TEntry", bordercolor=[("focus", COR_ACENTO)])
+        estilo.configure(
+            "TSpinbox",
+            fieldbackground=COR_PAINEL,
+            background=COR_PAINEL,
+            foreground=COR_TEXTO,
+            insertcolor=COR_TEXTO,
+            arrowcolor=COR_TEXTO,
+            bordercolor=COR_BORDA,
+            padding=5,
+        )
+        estilo.map("TSpinbox", bordercolor=[("focus", COR_ACENTO)])
         estilo.configure(
             "TCombobox",
             fieldbackground=COR_PAINEL,
@@ -278,12 +312,12 @@ class AplicativoByteCrack:
         ).pack(anchor="w", pady=(6, 0))
 
     def _rotulo(self, pai, texto, linha):
-        ttk.Label(pai, text=texto).grid(
-            row=linha, column=0, sticky="w", padx=(0, 10), pady=5
-        )
+        rotulo = ttk.Label(pai, text=texto)
+        rotulo.grid(row=linha, column=0, sticky="w", padx=(0, 10), pady=5)
+        return rotulo
 
     # ------------------------------------------------------------------ #
-    # Aba "Quebrar" (ataque de dicionário)
+    # Aba "Quebrar" (ataque de dicionário ou de força bruta)
     # ------------------------------------------------------------------ #
     def _montar_aba_quebrar(self, aba):
         grupo = ttk.Labelframe(aba, text="Alvo e opções", padding=14)
@@ -308,23 +342,69 @@ class AplicativoByteCrack:
             style="Dica.TLabel",
         ).grid(row=2, column=1, columnspan=2, sticky="w")
 
-        self._rotulo(grupo, "Wordlist", 3)
-        self.entrada_wordlist = ttk.Entry(grupo)
-        self.entrada_wordlist.grid(row=3, column=1, sticky="we", pady=5)
-        ttk.Button(grupo, text="Procurar…", command=self._escolher_wordlist).grid(
-            row=3, column=2, sticky="we", padx=(8, 0)
+        self._rotulo(grupo, "Ataque", 3)
+        self.combo_ataque = ttk.Combobox(
+            grupo, state="readonly", values=[ATAQUE_DICIONARIO, ATAQUE_FORCA_BRUTA]
         )
+        self.combo_ataque.current(0)
+        self.combo_ataque.grid(row=3, column=1, columnspan=2, sticky="we", pady=5)
+        self.combo_ataque.bind("<<ComboboxSelected>>", self._trocar_ataque)
 
-        self._rotulo(grupo, "Salt (opcional)", 4)
+        # Campos que só aparecem no ataque de dicionário.
+        rotulo_wordlist = self._rotulo(grupo, "Wordlist", 4)
+        self.entrada_wordlist = ttk.Entry(grupo)
+        self.entrada_wordlist.grid(row=4, column=1, sticky="we", pady=5)
+        botao_procurar = ttk.Button(
+            grupo, text="Procurar…", command=self._escolher_wordlist
+        )
+        botao_procurar.grid(row=4, column=2, sticky="we", padx=(8, 0))
+        self.campos_dicionario = [
+            rotulo_wordlist,
+            self.entrada_wordlist,
+            botao_procurar,
+        ]
+
+        # Campos que só aparecem na força bruta.
+        rotulo_conjunto = self._rotulo(grupo, "Caracteres", 4)
+        self.combo_conjunto = ttk.Combobox(
+            grupo, state="readonly", values=list(CONJUNTOS)
+        )
+        self.combo_conjunto.set("minusculas-numeros")
+        self.combo_conjunto.grid(row=4, column=1, columnspan=2, sticky="we", pady=5)
+
+        rotulo_tamanho = self._rotulo(grupo, "Tamanho", 5)
+        linha_tamanho = ttk.Frame(grupo)
+        linha_tamanho.grid(row=5, column=1, columnspan=2, sticky="we", pady=5)
+        self.entrada_minimo = ttk.Spinbox(linha_tamanho, from_=1, to=16, width=4)
+        self.entrada_minimo.set(1)
+        self.entrada_minimo.pack(side="left")
+        ttk.Label(linha_tamanho, text="até").pack(side="left", padx=8)
+        self.entrada_maximo = ttk.Spinbox(linha_tamanho, from_=1, to=16, width=4)
+        self.entrada_maximo.set(4)
+        self.entrada_maximo.pack(side="left")
+        ttk.Label(
+            linha_tamanho,
+            text="Cada caractere a mais multiplica o tempo.",
+            style="Dica.TLabel",
+        ).pack(side="left", padx=(12, 0))
+        self.campos_forca_bruta = [
+            rotulo_conjunto,
+            self.combo_conjunto,
+            rotulo_tamanho,
+            linha_tamanho,
+        ]
+
+        self._rotulo(grupo, "Salt (opcional)", 6)
         self.entrada_salt = ttk.Entry(grupo)
-        self.entrada_salt.grid(row=4, column=1, sticky="we", pady=5)
-
-        self._rotulo(grupo, "Modo do salt", 5)
+        self.entrada_salt.grid(row=6, column=1, sticky="we", pady=5)
+        # Onde o salt entra: sufixo = senha+salt, prefixo = salt+senha.
         self.combo_modo = ttk.Combobox(
             grupo, state="readonly", values=["sufixo", "prefixo"], width=12
         )
         self.combo_modo.current(0)
-        self.combo_modo.grid(row=5, column=1, sticky="w", pady=5)
+        self.combo_modo.grid(row=6, column=2, sticky="we", padx=(8, 0), pady=5)
+
+        self._trocar_ataque()
 
         barra_acoes = ttk.Frame(aba)
         barra_acoes.pack(fill="x", pady=(14, 8))
@@ -335,13 +415,20 @@ class AplicativoByteCrack:
             command=self._iniciar_quebra,
         )
         self.botao_quebrar.pack(side="left")
+        self.botao_parar = ttk.Button(
+            barra_acoes,
+            text="Parar",
+            state="disabled",
+            command=self.pedido_de_parada.set,
+        )
+        self.botao_parar.pack(side="left", padx=(10, 0))
 
         self.progresso = ttk.Progressbar(aba, mode="determinate")
         self.progresso.pack(fill="x", pady=(0, 10))
 
         self.log = tk.Text(
             aba,
-            height=11,
+            height=9,
             wrap="word",
             state="disabled",
             background=COR_CONSOLE,
@@ -361,6 +448,16 @@ class AplicativoByteCrack:
         self.log.tag_configure("destaque", foreground=COR_ACENTO)
         self.log.tag_configure("sucesso", foreground=COR_OK)
         self.log.tag_configure("erro", foreground=COR_ALERTA)
+
+    def _trocar_ataque(self, _evento=None):
+        """Mostra só os campos que fazem sentido para o ataque escolhido."""
+        forca_bruta = self.combo_ataque.get() == ATAQUE_FORCA_BRUTA
+        mostrar = self.campos_forca_bruta if forca_bruta else self.campos_dicionario
+        esconder = self.campos_dicionario if forca_bruta else self.campos_forca_bruta
+        for campo in esconder:
+            campo.grid_remove()  # some da tela, mas lembra a posição
+        for campo in mostrar:
+            campo.grid()
 
     def _escolher_wordlist(self):
         caminho = filedialog.askopenfilename(
@@ -389,7 +486,7 @@ class AplicativoByteCrack:
             return  # já tem um ataque rodando
 
         hash_alvo = self.entrada_hash.get().strip()
-        caminho_wordlist = self.entrada_wordlist.get().strip()
+        forca_bruta = self.combo_ataque.get() == ATAQUE_FORCA_BRUTA
         escolha_algo = self.combo_algo.get()
         salt = self.entrada_salt.get()
         modo_salt = self.combo_modo.get()
@@ -399,13 +496,13 @@ class AplicativoByteCrack:
         if not hash_alvo:
             self._escrever_log("[!] Informe o hash alvo.", "erro")
             return
-        if not caminho_wordlist:
-            self._escrever_log("[!] Escolha uma wordlist.", "erro")
-            return
-        if not os.path.isfile(caminho_wordlist):
-            self._escrever_log(
-                f"[!] Wordlist não encontrada: {caminho_wordlist}", "erro"
-            )
+        try:
+            if forca_bruta:
+                opcoes = self._ler_opcoes_forca_bruta()
+            else:
+                opcoes = self._ler_opcoes_dicionario()
+        except ValueError as erro:
+            self._escrever_log(f"[!] {erro}", "erro")
             return
 
         # "Detectar automaticamente" vira "sem algoritmo escolhido".
@@ -433,40 +530,101 @@ class AplicativoByteCrack:
                 f"[*] Salt:      '{salt}' (modo: {modo_salt})", "info"
             )
 
+        if forca_bruta:
+            total = contar_combinacoes(**opcoes)
+            self._escrever_log(
+                f"[*] Espaço de busca: {formatar_numero(total)} combinações",
+                "destaque",
+            )
+
+        self.pedido_de_parada.clear()
         self.botao_quebrar.configure(state="disabled")
+        self.botao_parar.configure(state="normal")
         self.progresso.configure(value=0)
 
         # A thread NÃO mexe em widgets: só joga mensagens na fila.
         self.thread_ataque = threading.Thread(
             target=self._trabalho_de_quebra,
-            args=(hash_alvo, caminho_wordlist, algoritmos, salt, modo_salt, auto),
+            args=(hash_alvo, forca_bruta, opcoes, algoritmos, salt, modo_salt, auto),
             daemon=True,
         )
         self.thread_ataque.start()
 
+    def _ler_opcoes_dicionario(self):
+        """Lê e valida os campos do dicionário. Levanta ValueError se faltar algo."""
+        caminho = self.entrada_wordlist.get().strip()
+        if not caminho:
+            raise ValueError("Escolha uma wordlist.")
+        if not os.path.isfile(caminho):
+            raise ValueError(f"Wordlist não encontrada: {caminho}")
+        return {"caminho_wordlist": caminho}
+
+    def _ler_opcoes_forca_bruta(self):
+        """Lê e valida os campos da força bruta. Levanta ValueError se errados."""
+        try:
+            minimo = int(self.entrada_minimo.get())
+            maximo = int(self.entrada_maximo.get())
+        except ValueError:
+            raise ValueError("Os tamanhos precisam ser números inteiros.") from None
+        validar_tamanhos(minimo, maximo)
+        return {
+            "caracteres": CONJUNTOS[self.combo_conjunto.get()],
+            "minimo": minimo,
+            "maximo": maximo,
+        }
+
+    def _criar_aviso_de_progresso(self):
+        """
+        Cria a função que o motor chama enquanto trabalha.
+
+        Ela faz duas coisas: avisa a interface (só de tempos em tempos, senão a
+        fila encheria com milhões de mensagens) e confere se o usuário clicou em
+        Parar. Se clicou, levanta uma exceção, que encerra o laço do ataque.
+        """
+        ultimo_aviso = 0.0
+
+        def ao_progredir(tentativas):
+            nonlocal ultimo_aviso
+            if self.pedido_de_parada.is_set():
+                raise AtaqueInterrompido
+            agora = time.monotonic()
+            if agora - ultimo_aviso >= INTERVALO_DE_PROGRESSO:
+                ultimo_aviso = agora
+                self.fila.put(("progresso", tentativas))
+
+        return ao_progredir
+
     def _trabalho_de_quebra(
-        self, hash_alvo, caminho_wordlist, algoritmos, salt, modo_salt, auto
+        self, hash_alvo, forca_bruta, opcoes, algoritmos, salt, modo_salt, auto
     ):
         """Roda na thread separada. Toda comunicação é via self.fila."""
         try:
-            total = contar_linhas(caminho_wordlist)
-            if total == 0:
-                self.fila.put(("erro", "A wordlist está vazia."))
-                return
+            if forca_bruta:
+                atacar = ataque_de_forca_bruta
+                total = contar_combinacoes(**opcoes)
+            else:
+                atacar = ataque_de_dicionario_multi
+                total = contar_linhas(opcoes["caminho_wordlist"])
+                if total == 0:
+                    self.fila.put(("erro", "A wordlist está vazia."))
+                    return
             self.fila.put(("total", total))
 
             inicio = time.time()
-            resultado = ataque_de_dicionario_multi(
+            resultado = atacar(
                 hash_alvo=hash_alvo,
-                caminho_wordlist=caminho_wordlist,
+                **opcoes,
                 algoritmos=algoritmos,
                 salt=salt,
                 modo_salt=modo_salt,
-                ao_progredir=lambda n: self.fila.put(("progresso", n)),
+                ao_progredir=self._criar_aviso_de_progresso(),
             )
             resultado["decorrido"] = time.time() - inicio
             resultado["auto"] = auto
+            resultado["forca_bruta"] = forca_bruta
             self.fila.put(("fim", resultado))
+        except AtaqueInterrompido:
+            self.fila.put(("erro", "Ataque interrompido por você."))
         except Exception as erro:  # noqa: BLE001 — queremos mostrar qualquer falha na GUI
             self.fila.put(("erro", str(erro)))
 
@@ -481,14 +639,19 @@ class AplicativoByteCrack:
                     self.progresso.configure(value=dado)
                 elif tipo == "erro":
                     self._escrever_log(f"[!] {dado}", "erro")
-                    self.botao_quebrar.configure(state="normal")
+                    self._liberar_botoes()
                 elif tipo == "fim":
                     self._mostrar_resultado(dado)
-                    self.botao_quebrar.configure(state="normal")
+                    self._liberar_botoes()
         except queue.Empty:
             pass
         # Reagenda a próxima checagem.
         self.raiz.after(100, self._processar_fila)
+
+    def _liberar_botoes(self):
+        """Volta os botões ao estado normal quando o ataque termina."""
+        self.botao_quebrar.configure(state="normal")
+        self.botao_parar.configure(state="disabled")
 
     def _mostrar_resultado(self, resultado):
         self.progresso.configure(value=self.progresso.cget("maximum"))
@@ -503,9 +666,11 @@ class AplicativoByteCrack:
                     "sucesso",
                 )
         else:
-            self._escrever_log(
-                "[-] Senha não encontrada nesta wordlist.", "erro"
-            )
+            if resultado["forca_bruta"]:
+                mensagem = "[-] Nenhuma combinação bateu. Mude os caracteres ou o tamanho."
+            else:
+                mensagem = "[-] Senha não encontrada nesta wordlist."
+            self._escrever_log(mensagem, "erro")
         decorrido = resultado.get("decorrido", 0)
         tentativas = resultado["tentativas"]
         if decorrido > 0:
