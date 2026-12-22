@@ -130,8 +130,31 @@ O ByteCrack olhou o comprimento, deduziu que só podia ser MD5 e testou sozinho.
 
 ---
 
+## Passo 7 — Quando a wordlist não resolve: força bruta
+
+Crie um alvo que não está em lista nenhuma e deixe o ByteCrack testar todas as
+combinações:
+
+```bash
+python -m bytecrack hash "x9k2" --algo md5
+
+python -m bytecrack crack <hash-gerado-acima> --brute --max 4
+```
+
+Ele cai em poucos segundos, porque só tem 4 caracteres. Agora veja o que
+acontece com o tempo quando a senha cresce:
+
+```bash
+python -m bytecrack estimate --max 10
+```
+
+Cada caractere a mais multiplica o tempo por 36. É a **explosão exponencial**, e
+é ela que protege as senhas longas.
+
+---
+
 ## Próximo desafio
 
-Abra o [ROADMAP.md](../ROADMAP.md) e escolha a **Etapa 3** para implementar.
-Dica: quando a senha **não** está em nenhuma wordlist, a única saída é o
-**brute-force** — gerar todas as combinações possíveis de caracteres. 😉
+Abra o [ROADMAP.md](../ROADMAP.md) e escolha a **Etapa 4** para implementar.
+Dica: muita gente "disfarça" uma senha fraca de um jeito previsível, como
+`senha` → `S3nha123!`. Dá para gerar essas variações a partir da wordlist. 😉
